@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>حقيبة أدوات الملفات - Zip & Unzip</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Tajawal', sans-serif;
+            background: linear-gradient(135deg, #f0f4f8 0%, #d9e2ec 100%);
+            min-height: 100vh;
+        }
+        .tab-active {
+            border-bottom: 3px solid #3b82f6;
+            color: #3b82f6;
+        }
+        .drop-zone {
+            border: 2px dashed #9fb3c8;
+            transition: all 0.3s ease;
+        }
+        .drop-zone.drag-over {
+            background-color: rgba(59, 130, 246, 0.1);
+            border-color: #3b82f6;
+            transform: scale(1.01);
+        }
+    </style>
+</head>
+<body class="p-4 md:p-8">
+
+    <div class="max-w-4xl mx-auto">
+        <!-- Header -->
+        <header class="text-center mb-8">
+            <h1 class="text-4xl font-bold text-slate-800 mb-2">حقيبة أدوات الملفات</h1>
+            <p class="text-slate-600">اضغط، فك ضغط، وأدر ملفاتك في مكان واحد وبأمان تام</p>
+        </header>
+
+        <!-- Tabs Navigation -->
+        <div class="flex justify-center mb-8 bg-white rounded-xl shadow-sm p-2">
+            <button id="tabUnzip" class="flex-1 py-3 text-center font-bold tab-active transition" onclick="switchTab('unzip')">
+                🔓 فك الضغط (Extract)
+            </button>
+            <button id="tabZip" class="flex-1 py-3 text-center font-bold text-slate-500 transition" onclick="switchTab('zip')">
+                🔒 ضغط ملفات (Zip)
+            </button>
+        </div>
+
+        <!-- UNZIP SECTION -->
+        <div id="sectionUnzip" class="space-y-6">
+            <div id="dropZoneUnzip" class="drop-zone bg-white rounded-2xl p-12 text-center cursor-pointer shadow-lg">
+                <div class="flex flex-col items-center">
+                    <svg class="w-16 h-16 text-blue-500 mb-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7v8a2 2 0 002 2h6M8 7V5a2 2 0 012-2h4.586a1 1 0 01.707.293l4.414 4.414a1 1 0 01.293.707V15a2 2 0 01-2 2h-2M8 7H6a2 2 0 00-2 2v10a2 2 0 002 2h8a2 2 0 002-2v-2"></path></svg>
+                    <p class="text-xl font-medium text-slate-700">اسحب ملف الـ ZIP هنا لفك ضغطه</p>
+                    <input type="file" id="inputUnzip" class="hidden" accept=".zip">
+                </div>
+            </div>
+            
+            <div id="unzipResult" class="hidden bg-white rounded-2xl shadow-lg overflow-hidden">
+                <div class="p-4 bg-slate-50 border-b flex justify-between items-center">
+                    <span class="font-bold text-slate-700">محتويات الأرشيف</span>
+                    <span id="fileCount" class="bg-blue-100 text-blue-700 px-3 py-1 rounded-full text-xs"></span>
+                </div>
+                <div id="unzipFileList" class="divide-y max-h-96 overflow-y-auto"></div>
+            </div>
+        </div>
+
+        <!-- ZIP SECTION -->
+        <div id="sectionZip" class="hidden space-y-6">
+            <div id="dropZoneZip" class="drop-zone bg-white rounded-2xl p-12 text-center cursor-pointer shadow-lg">
+                <div class="flex flex-col items-center">
+                    <svg class="w-16 h-16 text-green-500 mb-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path></svg>
+                    <p class="text-xl font-medium text-slate-700">اسحب عدة ملفات هنا لضغطها في ملف واحد</p>
+                    <input type="file" id="inputZip" class="hidden" multiple>
+                </div>
+            </div>
+
+            <div id="zipQueueArea" class="hidden bg-white rounded-2xl shadow-lg overflow-hidden">
+                <div class="p-4 bg-slate-50 border-b flex justify-between items-center">
+                    <span class="font-bold text-slate-700">قائمة الملفات للضغط</span>
+                    <button onclick="startZipping()" class="bg-green-600 hover:bg-green-700 text-white px-6 py-2 rounded-lg font-bold transition">
+                        إنشاء ملف ZIP وتحميله
+                    </button>
+                </div>
+                <div id="zipQueueList" class="divide-y max-h-96 overflow-y-auto"></div>
+            </div>
+        </div>
+
+        <!-- Common Status Message -->
+        <div id="statusBox" class="hidden mt-6 p-4 rounded-xl text-center font-medium"></div>
+
+        <footer class="mt-12 text-center text-slate-500 text-sm">
+            <p>جميع العمليات تتم في متصفحك مباشرة. خصوصيتك محمية 100%.</p>
+        </footer>
+    </div>
+
+    <script>
+        let zipFilesToCreate = [];
+
+        // --- Core Logic ---
+        function switchTab(mode) {
+            const isUnzip = mode === 'unzip';
+            document.getElementById('sectionUnzip').classList.toggle('hidden', !isUnzip);
+            document.getElementById('sectionZip').classList.toggle('hidden', isUnzip);
+            
+            document.getElementById('tabUnzip').className = isUnzip ? 'flex-1 py-3 text-center font-bold tab-active transition' : 'flex-1 py-3 text-center font-bold text-slate-500 transition';
+            document.getElementById('tabZip').className = !isUnzip ? 'flex-1 py-3 text-center font-bold tab-active transition' : 'flex-1 py-3 text-center font-bold text-slate-500 transition';
+            
+            hideStatus();
+        }
+
+        // --- UNZIP LOGIC ---
+        const dropZoneUnzip = document.getElementById('dropZoneUnzip');
+        const inputUnzip = document.getElementById('inputUnzip');
+
+        dropZoneUnzip.onclick = () => inputUnzip.click();
+        inputUnzip.onchange = (e) => handleUnzip(e.target.files[0]);
+
+        async function handleUnzip(file) {
+            if (!file || !file.name.endsWith('.zip')) return showStatus('يرجى اختيار ملف ZIP صالح', 'error');
+            
+            showStatus('جاري القراءة...', 'info');
+            const listContainer = document.getElementById('unzipFileList');
+            listContainer.innerHTML = '';
+            
+            try {
+                const zip = new JSZip();
+                const content = await zip.loadAsync(file);
+                const entries = Object.keys(content.files);
+                
+                document.getElementById('unzipResult').classList.remove('hidden');
+                document.getElementById('fileCount').textContent = `${entries.length} ملف`;
+
+                for (const filename in content.files) {
+                    const entry = content.files[filename];
+                    if (!entry.dir) {
+                        const row = document.createElement('div');
+                        row.className = 'p-4 flex justify-between items-center hover:bg-slate-50';
+                        row.innerHTML = `
+                            <span class="text-sm text-slate-700 truncate ml-4">${filename}</span>
+                            <button onclick="downloadSingleFile('${filename}')" class="text-blue-600 hover:underline text-sm font-bold">تحميل</button>
+                        `;
+                        row.querySelector('button').onclick = async () => {
+                            const blob = await entry.async('blob');
+                            downloadBlob(blob, filename.split('/').pop());
+                        };
+                        listContainer.appendChild(row);
+                    }
+                }
+                showStatus('تم استخراج الملفات بنجاح', 'success');
+            } catch (err) {
+                showStatus('فشل فك الضغط: ' + err.message, 'error');
+            }
+        }
+
+        // --- ZIP LOGIC ---
+        const dropZoneZip = document.getElementById('dropZoneZip');
+        const inputZip = document.getElementById('inputZip');
+        const zipQueueList = document.getElementById('zipQueueList');
+
+        dropZoneZip.onclick = () => inputZip.click();
+        inputZip.onchange = (e) => handleZipQueue(e.target.files);
+
+        function handleZipQueue(files) {
+            if (files.length === 0) return;
+            document.getElementById('zipQueueArea').classList.remove('hidden');
+            
+            for (let file of files) {
+                zipFilesToCreate.push(file);
+                const row = document.createElement('div');
+                row.className = 'p-4 flex justify-between items-center hover:bg-slate-50';
+                row.innerHTML = `
+                    <span class="text-sm text-slate-700">${file.name}</span>
+                    <span class="text-xs text-slate-400">${(file.size / 1024).toFixed(1)} KB</span>
+                `;
+                zipQueueList.appendChild(row);
+            }
+        }
+
+        async function startZipping() {
+            if (zipFilesToCreate.length === 0) return;
+            showStatus('جاري ضغط الملفات...', 'info');
+            
+            const zip = new JSZip();
+            zipFilesToCreate.forEach(file => {
+                zip.file(file.name, file);
+            });
+
+            const content = await zip.generateAsync({type: "blob"});
+            downloadBlob(content, "حقيبة_الملفات.zip");
+            showStatus('تم إنشاء الملف المضغوط وتحميله', 'success');
+        }
+
+        // --- Utilities ---
+        function downloadBlob(blob, name) {
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = name;
+            a.click();
+            URL.revokeObjectURL(url);
+        }
+
+        function showStatus(msg, type) {
+            const box = document.getElementById('statusBox');
+            box.textContent = msg;
+            box.classList.remove('hidden', 'bg-blue-100', 'text-blue-700', 'bg-red-100', 'text-red-700', 'bg-green-100', 'text-green-700');
+            
+            if (type === 'info') box.classList.add('bg-blue-100', 'text-blue-700');
+            if (type === 'error') box.classList.add('bg-red-100', 'text-red-700');
+            if (type === 'success') box.classList.add('bg-green-100', 'text-green-700');
+        }
+
+        function hideStatus() {
+            document.getElementById('statusBox').classList.add('hidden');
+        }
+
+        // Drag and Drop support
+        function setupDragDrop(id, callback) {
+            const zone = document.getElementById(id);
+            zone.addEventListener('dragover', (e) => { e.preventDefault(); zone.classList.add('drag-over'); });
+            zone.addEventListener('dragleave', () => zone.classList.remove('drag-over'));
+            zone.addEventListener('drop', (e) => {
+                e.preventDefault();
+                zone.classList.remove('drag-over');
+                callback(e.dataTransfer.files);
+            });
+        }
+
+        setupDragDrop('dropZoneUnzip', (files) => handleUnzip(files[0]));
+        setupDragDrop('dropZoneZip', (files) => handleZipQueue(files));
+
+    </script>
+</body>
+</html>
+
